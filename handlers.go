@@ -155,6 +155,23 @@ func formatRemainingTime(limitExpire int64) string {
 	return fmt.Sprintf("%d ساعت و %d دقیقه", hours, mins)
 }
 
+func adminRedirectURL(msg, q, sortBy string) string {
+	params := url.Values{}
+	if msg != "" {
+		params.Set("msg", msg)
+	}
+	if q != "" {
+		params.Set("q", q)
+	}
+	if sortBy != "" {
+		params.Set("sort", sortBy)
+	}
+	if enc := params.Encode(); enc != "" {
+		return "/admin?" + enc
+	}
+	return "/admin"
+}
+
 // ───────────── 📡 اندپوینت ساب اختصاصی (/sub/{token}) ─────────────
 
 func (a *App) SubHandler(w http.ResponseWriter, r *http.Request) {
@@ -176,7 +193,6 @@ func (a *App) SubHandler(w http.ResponseWriter, r *http.Request) {
 	var links []string
 	fromCache := false
 
-	// دریافت اطلاعات زنده از Management API گارد
 	u, found, uErr := a.guard.GetUser(rec.Username)
 	if found && uErr == nil {
 		info = CachedInfo{
@@ -199,11 +215,9 @@ func (a *App) SubHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else if !found && uErr == nil {
-		// کاربر در گارد وجود ندارد (حذف شده)
 		info = CachedInfo{Enabled: false, Status: "deleted"}
 		links = nil
 	} else if !rec.CachedAt.IsZero() {
-		// خطای موقت ارتباط با API گارد -> استفاده از کش محلی
 		log.Printf("⚠️ [Failover] API گارد پاسخ نداد، تحویل کش برای %s: %v", rec.Username, uErr)
 		info = rec.CachedInfo
 		links = rec.CachedLinks
@@ -215,7 +229,7 @@ func (a *App) SubHandler(w http.ResponseWriter, r *http.Request) {
 
 	active, statusLabel, badgeClass := computeStatus(info)
 
-	// ۱) اگر مرورگر بود -> صفحه وضعیت فارسی
+	// ۱) اگر مرورگر بود -> صفحه وضعیت فارسی + دکمه کپی همه کانفیگ‌ها
 	if isBrowserRequest(r) {
 		tmpl, err := template.ParseFiles("templates/sub.html")
 		if err != nil {
@@ -243,6 +257,11 @@ func (a *App) SubHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
+		allConfigs := ""
+		if active && len(links) > 0 {
+			allConfigs = strings.Join(links, "\n")
+		}
+
 		_ = tmpl.Execute(w, map[string]interface{}{
 			"BrandName":     cfg.BrandName,
 			"SupportURL":    cfg.SupportURL,
@@ -257,6 +276,7 @@ func (a *App) SubHandler(w http.ResponseWriter, r *http.Request) {
 			"Percent":       percent,
 			"TimeRemaining": formatRemainingTime(info.LimitExpire),
 			"LinksCount":    len(links),
+			"AllConfigs":    allConfigs,
 			"FromCache":     fromCache,
 		})
 		return
@@ -407,11 +427,16 @@ func (a *App) LogoutHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 type adminRow struct {
+	RowNum        int
+	GuardID       int64
 	Username      string
 	StatusLabel   string
 	BadgeClass    string
+	UsageBytes    int64
 	UsageText     string
 	TimeRemaining string
+	CreatedAt     time.Time
+	CreatedAtText string
 	HasLink       bool
 	SubURL        string
 	UpdateCount   int
@@ -437,6 +462,7 @@ func (a *App) AdminDashboardHandler(w http.ResponseWriter, r *http.Request) {
 
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	qLow := strings.ToLower(q)
+	sortBy := strings.TrimSpace(r.URL.Query().Get("sort"))
 
 	seen := make(map[string]bool)
 	rows := make([]adminRow, 0, len(users))
@@ -459,10 +485,13 @@ func (a *App) AdminDashboardHandler(w http.ResponseWriter, r *http.Request) {
 			totalStr = formatBytes(u.LimitUsage)
 		}
 
+		createdAt := u.CreatedAt
 		row := adminRow{
+			GuardID:       u.GuardID,
 			Username:      u.Username,
 			StatusLabel:   sLabel,
 			BadgeClass:    bClass,
+			UsageBytes:    u.CurrentUsage,
 			UsageText:     fmt.Sprintf("%s / %s", formatBytes(u.CurrentUsage), totalStr),
 			TimeRemaining: formatRemainingTime(u.LimitExpire),
 			InGuard:       true,
@@ -472,11 +501,21 @@ func (a *App) AdminDashboardHandler(w http.ResponseWriter, r *http.Request) {
 			row.HasLink = true
 			row.SubURL = buildSubURL(cfg, r, rec.Token)
 			row.UpdateCount = rec.UpdateCount
+			if createdAt.IsZero() && !rec.CreatedAt.IsZero() {
+				createdAt = rec.CreatedAt
+			}
 			if !rec.LastSeen.IsZero() {
 				row.LastSeenText = rec.LastSeen.Local().Format("2006-01-02 15:04")
 			} else {
 				row.LastSeenText = "هنوز آپدیت نشده"
 			}
+		}
+
+		row.CreatedAt = createdAt
+		if !createdAt.IsZero() {
+			row.CreatedAtText = createdAt.Local().Format("2006-01-02 15:04")
+		} else {
+			row.CreatedAtText = "—"
 		}
 		rows = append(rows, row)
 	}
@@ -493,12 +532,19 @@ func (a *App) AdminDashboardHandler(w http.ResponseWriter, r *http.Request) {
 		if !rec.LastSeen.IsZero() {
 			lastSeen = rec.LastSeen.Local().Format("2006-01-02 15:04")
 		}
+		createdText := "—"
+		if !rec.CreatedAt.IsZero() {
+			createdText = rec.CreatedAt.Local().Format("2006-01-02 15:04")
+		}
 		rows = append(rows, adminRow{
 			Username:      username,
 			StatusLabel:   "حذف از گارد",
 			BadgeClass:    "bg-gray-200 text-gray-600",
+			UsageBytes:    -1,
 			UsageText:     "-",
 			TimeRemaining: "-",
+			CreatedAt:     rec.CreatedAt,
+			CreatedAtText: createdText,
 			HasLink:       true,
 			SubURL:        buildSubURL(cfg, r, rec.Token),
 			UpdateCount:   rec.UpdateCount,
@@ -507,12 +553,69 @@ func (a *App) AdminDashboardHandler(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	// مرتب‌سازی بر اساس انتخاب ادمین
 	sort.SliceStable(rows, func(i, j int) bool {
-		if rows[i].HasLink != rows[j].HasLink {
-			return rows[i].HasLink
+		switch sortBy {
+		case "created_desc":
+			if !rows[i].CreatedAt.Equal(rows[j].CreatedAt) {
+				return rows[i].CreatedAt.After(rows[j].CreatedAt)
+			}
+			if rows[i].GuardID != rows[j].GuardID {
+				return rows[i].GuardID > rows[j].GuardID
+			}
+			return rows[i].Username < rows[j].Username
+
+		case "created_asc":
+			if rows[i].CreatedAt.IsZero() != rows[j].CreatedAt.IsZero() {
+				return !rows[i].CreatedAt.IsZero()
+			}
+			if !rows[i].CreatedAt.Equal(rows[j].CreatedAt) {
+				return rows[i].CreatedAt.Before(rows[j].CreatedAt)
+			}
+			if rows[i].GuardID != rows[j].GuardID {
+				return rows[i].GuardID < rows[j].GuardID
+			}
+			return rows[i].Username < rows[j].Username
+
+		case "updates_desc":
+			if rows[i].UpdateCount != rows[j].UpdateCount {
+				return rows[i].UpdateCount > rows[j].UpdateCount
+			}
+			if rows[i].HasLink != rows[j].HasLink {
+				return rows[i].HasLink
+			}
+			return rows[i].Username < rows[j].Username
+
+		case "updates_asc":
+			if rows[i].UpdateCount != rows[j].UpdateCount {
+				return rows[i].UpdateCount < rows[j].UpdateCount
+			}
+			return rows[i].Username < rows[j].Username
+
+		case "usage_desc":
+			if rows[i].UsageBytes != rows[j].UsageBytes {
+				return rows[i].UsageBytes > rows[j].UsageBytes
+			}
+			return rows[i].Username < rows[j].Username
+
+		case "usage_asc":
+			if rows[i].UsageBytes != rows[j].UsageBytes {
+				return rows[i].UsageBytes < rows[j].UsageBytes
+			}
+			return rows[i].Username < rows[j].Username
+
+		default:
+			if rows[i].HasLink != rows[j].HasLink {
+				return rows[i].HasLink
+			}
+			return rows[i].Username < rows[j].Username
 		}
-		return rows[i].Username < rows[j].Username
 	})
+
+	// شماره‌گذاری ردیف از ۱ تا انتها پس از مرتب‌سازی
+	for i := range rows {
+		rows[i].RowNum = i + 1
+	}
 
 	flash := ""
 	switch r.URL.Query().Get("msg") {
@@ -541,6 +644,7 @@ func (a *App) AdminDashboardHandler(w http.ResponseWriter, r *http.Request) {
 		"Config":       cfg,
 		"Rows":         rows,
 		"SearchQuery":  q,
+		"SortBy":       sortBy,
 		"TotalGuard":   len(users),
 		"TotalLinks":   a.store.Count(),
 		"LastSyncText": lastSyncStr,
@@ -555,10 +659,11 @@ func (a *App) CreateLinkHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	username := strings.TrimSpace(r.FormValue("username"))
 	q := strings.TrimSpace(r.FormValue("q"))
+	sortBy := strings.TrimSpace(r.FormValue("sort"))
 	if username != "" {
 		_, _ = a.store.GetOrCreate(username)
 	}
-	http.Redirect(w, r, "/admin?msg=created&q="+url.QueryEscape(q), http.StatusSeeOther)
+	http.Redirect(w, r, adminRedirectURL("created", q, sortBy), http.StatusSeeOther)
 }
 
 func (a *App) CreateAllLinksHandler(w http.ResponseWriter, r *http.Request) {
@@ -580,10 +685,11 @@ func (a *App) RevokeLinkHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	username := strings.TrimSpace(r.FormValue("username"))
 	q := strings.TrimSpace(r.FormValue("q"))
+	sortBy := strings.TrimSpace(r.FormValue("sort"))
 	if username != "" {
 		_, _ = a.store.Revoke(username)
 	}
-	http.Redirect(w, r, "/admin?msg=revoked&q="+url.QueryEscape(q), http.StatusSeeOther)
+	http.Redirect(w, r, adminRedirectURL("revoked", q, sortBy), http.StatusSeeOther)
 }
 
 func (a *App) DeleteLinkHandler(w http.ResponseWriter, r *http.Request) {
@@ -592,10 +698,11 @@ func (a *App) DeleteLinkHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	username := strings.TrimSpace(r.FormValue("username"))
 	q := strings.TrimSpace(r.FormValue("q"))
+	sortBy := strings.TrimSpace(r.FormValue("sort"))
 	if username != "" {
 		_ = a.store.Delete(username)
 	}
-	http.Redirect(w, r, "/admin?msg=deleted&q="+url.QueryEscape(q), http.StatusSeeOther)
+	http.Redirect(w, r, adminRedirectURL("deleted", q, sortBy), http.StatusSeeOther)
 }
 
 func (a *App) SaveSettingsHandler(w http.ResponseWriter, r *http.Request) {
