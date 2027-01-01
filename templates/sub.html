@@ -50,10 +50,10 @@
             </div>
         </div>
 
-        <!-- QR Code -->
+        <!-- QR Code و کپی لینک ساب / همه کانفیگ‌ها -->
         <div class="flex flex-col items-center gap-3 bg-slate-800/40 border border-slate-800 rounded-2xl p-4">
             <div id="qrcode" class="bg-white p-3 rounded-xl"></div>
-            <p class="text-[11px] text-slate-400">این لینک را در v2rayNG، Happ، V2Box، Streisand یا Hiddify وارد کنید</p>
+            <p class="text-[11px] text-slate-400 text-center">این لینک را در v2rayNG، Happ، V2Box، Streisand یا Hiddify وارد کنید</p>
             <div class="w-full flex gap-2">
                 <input type="text" readonly value="{{.SubURL}}" id="subUrlInput" dir="ltr"
                        class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-slate-300">
@@ -62,6 +62,19 @@
                     📋 کپی لینک
                 </button>
             </div>
+
+            {{if and .Active .AllConfigs}}
+            <textarea id="allConfigsText" class="hidden" readonly>{{.AllConfigs}}</textarea>
+            <div class="w-full pt-2 border-t border-slate-800 space-y-1.5">
+                <button type="button" onclick="copyAllConfigs(this)"
+                        class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2.5 px-4 rounded-xl transition shadow-md">
+                    📋 کپی همه کانفیگ‌ها ({{.LinksCount}} سرور)
+                </button>
+                <p class="text-[10px] text-slate-400 text-center">
+                    اگر لینک ساب آپدیت نشد، با این دکمه همه کانفیگ‌ها را یکجا کپی و مستقیم در برنامه وارد کنید.
+                </p>
+            </div>
+            {{end}}
         </div>
 
         {{if .SupportURL}}
@@ -89,24 +102,41 @@
             }
         })();
 
-        function copySub(btn) {
-            const val = document.getElementById('subUrlInput').value;
+        function copyValue(val, btn, successLabel) {
             const orig = btn.textContent;
             const done = () => {
-                btn.textContent = '✅ کپی شد';
-                setTimeout(() => { btn.textContent = orig; }, 1500);
+                btn.textContent = successLabel;
+                setTimeout(() => { btn.textContent = orig; }, 1800);
             };
             if (navigator.clipboard && window.isSecureContext) {
-                navigator.clipboard.writeText(val).then(done);
+                navigator.clipboard.writeText(val).then(done).catch(() => fallbackCopy(val, done));
             } else {
-                const ta = document.createElement('textarea');
-                ta.value = val;
-                document.body.appendChild(ta);
-                ta.select();
-                document.execCommand('copy');
-                document.body.removeChild(ta);
-                done();
+                fallbackCopy(val, done);
             }
+        }
+
+        function fallbackCopy(val, done) {
+            const ta = document.createElement('textarea');
+            ta.value = val;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            done();
+        }
+
+        function copySub(btn) {
+            const val = document.getElementById('subUrlInput').value;
+            copyValue(val, btn, '✅ لینک کپی شد');
+        }
+
+        function copyAllConfigs(btn) {
+            const el = document.getElementById('allConfigsText');
+            if (!el || !el.value) return;
+            copyValue(el.value, btn, '✅ همه کانفیگ‌ها کپی شد');
         }
     </script>
 </body>
