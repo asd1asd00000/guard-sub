@@ -10,4 +10,5 @@ curl -4 -fsSL https://raw.githubusercontent.com/asd1asd00000/guard-sub/main/inst
 
 ```
 حذف
+
 rm -rf guard-sub
