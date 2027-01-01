@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>وضعیت اشتراک | {{.BrandName}}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <style>
+        @import url('https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css');
+        body { font-family: 'Vazirmatn', sans-serif; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl max-w-md w-full p-6 space-y-5">
+
+        <!-- هدر -->
+        <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+            <div>
+                <h1 class="text-lg font-bold text-white">🛡️ {{.BrandName}}</h1>
+                <p class="text-xs text-slate-400 font-mono mt-0.5" dir="ltr">{{.Username}}</p>
+            </div>
+            <span class="px-3 py-1 rounded-full text-xs font-bold {{.BadgeClass}}">{{.StatusLabel}}</span>
+        </div>
+
+        <!-- حجم و نوار پیشرفت -->
+        <div class="bg-slate-800/60 border border-slate-700/60 rounded-2xl p-4 space-y-3">
+            <div class="flex justify-between text-xs">
+                <span class="text-slate-400">حجم مصرف‌شده</span>
+                <span class="font-bold font-mono text-white" dir="ltr">{{.UsedText}} / {{.TotalText}}</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-700 rounded-full overflow-hidden">
+                <div class="h-full rounded-full transition-all {{if ge .Percent 90}}bg-red-500{{else}}bg-emerald-500{{end}}" style="width: {{.Percent}}%"></div>
+            </div>
+            <div class="flex justify-between text-[11px] text-slate-400">
+                <span>باقیمانده: <b class="text-emerald-400 font-mono" dir="ltr">{{.RemainingText}}</b></span>
+                <span>{{.Percent}}٪ مصرف شده</span>
+            </div>
+        </div>
+
+        <!-- زمان و تعداد کانفیگ -->
+        <div class="grid grid-cols-2 gap-3 text-center">
+            <div class="bg-slate-800/60 border border-slate-700/60 rounded-2xl p-3">
+                <div class="text-[11px] text-slate-400">مدت اعتبار</div>
+                <div class="text-sm font-bold text-white mt-1">{{.TimeRemaining}}</div>
+            </div>
+            <div class="bg-slate-800/60 border border-slate-700/60 rounded-2xl p-3">
+                <div class="text-[11px] text-slate-400">سرورهای فعال</div>
+                <div class="text-sm font-bold text-indigo-400 mt-1">{{.LinksCount}} سرور</div>
+            </div>
+        </div>
+
+        <!-- QR Code -->
+        <div class="flex flex-col items-center gap-3 bg-slate-800/40 border border-slate-800 rounded-2xl p-4">
+            <div id="qrcode" class="bg-white p-3 rounded-xl"></div>
+            <p class="text-[11px] text-slate-400">این لینک را در v2rayNG، Happ، V2Box، Streisand یا Hiddify وارد کنید</p>
+            <div class="w-full flex gap-2">
+                <input type="text" readonly value="{{.SubURL}}" id="subUrlInput" dir="ltr"
+                       class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-slate-300">
+                <button type="button" onclick="copySub(this)"
+                        class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2 rounded-xl transition whitespace-nowrap">
+                    📋 کپی لینک
+                </button>
+            </div>
+        </div>
+
+        {{if .SupportURL}}
+        <a href="{{.SupportURL}}" target="_blank"
+           class="block w-full text-center bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold py-2.5 rounded-xl transition">
+            💬 ارتباط با پشتیبانی
+        </a>
+        {{end}}
+
+        {{if .FromCache}}
+        <p class="text-center text-[10px] text-amber-400">نمایش آخرین وضعیت ذخیره‌شده (حالت پایدار)</p>
+        {{end}}
+    </div>
+
+    <script>
+        (function() {
+            const url = document.getElementById('subUrlInput').value;
+            if (typeof QRCode !== 'undefined') {
+                new QRCode(document.getElementById('qrcode'), {
+                    text: url,
+                    width: 170,
+                    height: 170,
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+            }
+        })();
+
+        function copySub(btn) {
+            const val = document.getElementById('subUrlInput').value;
+            const orig = btn.textContent;
+            const done = () => {
+                btn.textContent = '✅ کپی شد';
+                setTimeout(() => { btn.textContent = orig; }, 1500);
+            };
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(val).then(done);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = val;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                done();
+            }
+        }
+    </script>
+</body>
+</html>
