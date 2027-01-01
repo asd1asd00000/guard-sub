@@ -24,8 +24,5 @@ rm -rf guard-sub
 
   <p align="center">
     <img src="https://github.com/asd1asd00000/guard-sub/blob/main/assets/Screenshot%202027-01-01%20204528.png" width="600">
-  </p>
-
-    <p align="center">
     <img src="https://github.com/asd1asd00000/guard-sub/blob/main/assets/Screenshot%202027-01-01%20204545.png" width="600">
   </p>
