@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مدیریت ساب اختصاصی | {{.Config.BrandName}}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css');
+        body { font-family: 'Vazirmatn', sans-serif; background-color: #f1f5f9; }
+    </style>
+</head>
+<body class="p-3 md:p-6">
+    <div class="max-w-6xl mx-auto space-y-5">
+
+        <!-- هدر -->
+        <div class="bg-slate-900 text-white rounded-2xl px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-lg">
+            <div class="flex items-center gap-3">
+                <span class="text-2xl">🛡️</span>
+                <div>
+                    <h1 class="text-base md:text-lg font-bold">مدیریت ساب اختصاصی گارد ({{.Config.BrandName}})</h1>
+                    <p class="text-[11px] text-slate-400">آخرین همگام‌سازی: {{.LastSyncText}}</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+                <a href="/admin?sync=1" class="bg-blue-600 hover:bg-blue-700 text-xs font-bold px-3.5 py-2 rounded-lg transition">🔄 همگام‌سازی گارد</a>
+                <button type="button" onclick="toggleSettings()" class="bg-slate-700 hover:bg-slate-600 text-xs font-bold px-3.5 py-2 rounded-lg transition">⚙️ تنظیمات و API</button>
+                <a href="/admin/logout" class="bg-red-600/90 hover:bg-red-700 text-xs font-bold px-3.5 py-2 rounded-lg transition">خروج</a>
+            </div>
+        </div>
+
+        <!-- پیام‌ها -->
+        {{if .Flash}}
+        <div class="bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs md:text-sm font-bold px-4 py-3 rounded-xl shadow-sm">
+            {{.Flash}}
+        </div>
+        {{end}}
+        {{if .GuardError}}
+        <div class="bg-red-50 border border-red-300 text-red-700 text-xs md:text-sm font-bold px-4 py-3 rounded-xl shadow-sm">
+            ⚠️ خطا در ارتباط با پنل گارد: {{.GuardError}}
+        </div>
+        {{end}}
+
+        <!-- کارت‌های آمار -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+                <div class="text-xs text-slate-500">کاربران پنل گارد</div>
+                <div class="text-2xl font-bold text-slate-800 mt-1">{{.TotalGuard}}</div>
+            </div>
+            <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+                <div class="text-xs text-slate-500">لینک‌های ساخته‌شده</div>
+                <div class="text-2xl font-bold text-indigo-600 mt-1">{{.TotalLinks}}</div>
+            </div>
+            <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm col-span-2 flex items-center justify-between gap-3">
+                <div>
+                    <div class="text-xs text-slate-500">ساخت دسته‌جمعی لینک</div>
+                    <div class="text-[11px] text-slate-400 mt-0.5">برای همه کاربران بدون لینک به‌صورت یکجا می‌سازد</div>
+                </div>
+                <form method="POST" action="/admin/action/create-all" onsubmit="return confirm('برای همه کاربران گارد که هنوز لینک ندارند، لینک ساب اختصاصی ساخته شود؟')">
+                    <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition whitespace-nowrap shadow-sm">
+                        ⚡ ساخت برای همه
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- بخش تنظیمات و کلید اتصال به VPNShop (جمع‌شونده) -->
+        <div id="settingsPanel" class="hidden bg-white rounded-2xl border border-indigo-200 shadow-md p-5 space-y-5">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h2 class="text-sm md:text-base font-bold text-slate-800">⚙️ تنظیمات سرویس و کلید اتصال به VPNShop</h2>
+                <button type="button" onclick="toggleSettings()" class="text-slate-400 hover:text-slate-700 text-sm font-bold">✕ بستن</button>
+            </div>
+
+            <!-- کلید API برای اتصال بعدی به vpnshop -->
+            <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-4">
+                <div class="text-xs font-bold text-indigo-900 mb-1.5">🔌 کلید API جهت اتصال آینده به VPNShop (هدر X-API-Key برای POST /api/sub-link)</div>
+                <div class="flex items-center gap-2">
+                    <input type="text" readonly value="{{.Config.APIKey}}" id="integrationApiKey" dir="ltr"
+                           class="flex-1 bg-white border border-indigo-200 rounded-lg px-3 py-2 text-xs font-mono text-slate-700">
+                    <button type="button" onclick="copyText(document.getElementById('integrationApiKey').value, this)"
+                            class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2 rounded-lg transition">📋 کپی</button>
+                </div>
+            </div>
+
+            <form method="POST" action="/admin/settings" class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">آدرس دامنه همین سرویس</label>
+                    <input type="url" name="domain" value="{{.Config.Domain}}" placeholder="https://sub2.example.com" dir="ltr"
+                           class="w-full border border-slate-300 rounded-lg p-2 text-xs font-mono">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">آدرس پنل گارد (Guard URL)</label>
+                    <input type="url" name="guard_url" value="{{.Config.GuardURL}}" placeholder="https://dash.example.com" dir="ltr" required
+                           class="w-full border border-slate-300 rounded-lg p-2 text-xs font-mono">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Guard API Key (برای تغییر وارد کنید)</label>
+                    <input type="password" name="guard_api_key" placeholder="خالی = بدون تغییر" dir="ltr"
+                           class="w-full border border-slate-300 rounded-lg p-2 text-xs font-mono">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">نام برند (نمایش در اپ و صفحه ساب)</label>
+                    <input type="text" name="brand_name" value="{{.Config.BrandName}}"
+                           class="w-full border border-slate-300 rounded-lg p-2 text-xs">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">لینک پشتیبانی (اختیاری)</label>
+                    <input type="url" name="support_url" value="{{.Config.SupportURL}}" placeholder="https://t.me/oklavpn" dir="ltr"
+                           class="w-full border border-slate-300 rounded-lg p-2 text-xs font-mono">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">بازه آپدیت خودکار اپ (ساعت)</label>
+                    <input type="number" name="update_interval" value="{{.Config.UpdateInterval}}" min="1" dir="ltr"
+                           class="w-full border border-slate-300 rounded-lg p-2 text-xs font-mono">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">نام کاربری ادمین</label>
+                    <input type="text" name="admin_user" value="{{.Config.AdminUser}}" dir="ltr"
+                           class="w-full border border-slate-300 rounded-lg p-2 text-xs font-mono">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">رمز جدید ادمین (اختیاری)</label>
+                    <input type="password" name="admin_pass" placeholder="خالی = بدون تغییر" dir="ltr"
+                           class="w-full border border-slate-300 rounded-lg p-2 text-xs font-mono">
+                </div>
+                <div class="flex items-end">
+                    <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2.5 rounded-lg transition shadow-sm">
+                        💾 ذخیره تنظیمات
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- جستجو -->
+        <form method="GET" action="/admin" class="flex gap-2">
+            <input type="text" name="q" value="{{.SearchQuery}}" placeholder="🔍 جستجوی نام کاربری..."
+                   class="flex-1 bg-white border border-slate-300 rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+            <button type="submit" class="bg-slate-800 hover:bg-slate-900 text-white text-xs md:text-sm font-bold px-5 py-2.5 rounded-xl transition">جستجو</button>
+            {{if .SearchQuery}}
+            <a href="/admin" class="bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs md:text-sm font-bold px-4 py-2.5 rounded-xl transition flex items-center">پاک کردن</a>
+            {{end}}
+        </form>
+
+        <!-- جدول تک‌ردیفی کاربران -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-right border-collapse">
+                    <thead>
+                        <tr class="bg-slate-100 border-b border-slate-200 text-slate-600 text-xs">
+                            <th class="py-3 px-4 font-bold">نام کاربری</th>
+                            <th class="py-3 px-3 font-bold">وضعیت</th>
+                            <th class="py-3 px-3 font-bold">مصرف / کل</th>
+                            <th class="py-3 px-3 font-bold">زمان مانده</th>
+                            <th class="py-3 px-3 font-bold">آپدیت ساب</th>
+                            <th class="py-3 px-4 font-bold text-left">عملیات لینک ساب</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-xs">
+                        {{range .Rows}}
+                        <tr class="odd:bg-white even:bg-slate-50/80 hover:bg-indigo-50/40 transition">
+                            <td class="py-2.5 px-4 font-mono font-bold text-slate-800 whitespace-nowrap" dir="ltr">{{.Username}}</td>
+                            <td class="py-2.5 px-3 whitespace-nowrap">
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold {{.BadgeClass}}">{{.StatusLabel}}</span>
+                            </td>
+                            <td class="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap" dir="ltr">{{.UsageText}}</td>
+                            <td class="py-2.5 px-3 text-slate-600 whitespace-nowrap">{{.TimeRemaining}}</td>
+                            <td class="py-2.5 px-3 text-slate-600 whitespace-nowrap">
+                                {{if .HasLink}}
+                                    <span class="font-bold text-indigo-700">{{.UpdateCount}} بار</span>
+                                    <span class="text-[10px] text-slate-400 mr-1" dir="ltr">({{.LastSeenText}})</span>
+                                {{else}}
+                                    <span class="text-slate-400">—</span>
+                                {{end}}
+                            </td>
+                            <td class="py-2.5 px-4 whitespace-nowrap">
+                                <div class="flex items-center justify-end gap-1.5">
+                                    {{if .HasLink}}
+                                        <button type="button" data-url="{{.SubURL}}" onclick="copyText(this.dataset.url, this)"
+                                                class="bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg transition">
+                                            📋 کپی لینک
+                                        </button>
+                                        <a href="{{.SubURL}}?web=1" target="_blank"
+                                           class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition" title="مشاهده صفحه وضعیت">
+                                            👁️
+                                        </a>
+                                        <form method="POST" action="/admin/action/revoke" onsubmit="return confirm('لینک قبلی کاربر باطل و لینک جدید ساخته شود؟')">
+                                            <input type="hidden" name="username" value="{{.Username}}">
+                                            <input type="hidden" name="q" value="{{$.SearchQuery}}">
+                                            <button type="submit" class="bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white border border-amber-200 text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition" title="تغییر لینک (Revoke)">
+                                                🔄
+                                            </button>
+                                        </form>
+                                        <form method="POST" action="/admin/action/delete" onsubmit="return confirm('لینک اختصاصی این کاربر حذف شود؟ (حساب کاربر در گارد حذف نمی‌شود)')">
+                                            <input type="hidden" name="username" value="{{.Username}}">
+                                            <input type="hidden" name="q" value="{{$.SearchQuery}}">
+                                            <button type="submit" class="bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition" title="حذف لینک">
+                                                🗑️
+                                            </button>
+                                        </form>
+                                    {{else}}
+                                        <form method="POST" action="/admin/action/create">
+                                            <input type="hidden" name="username" value="{{.Username}}">
+                                            <input type="hidden" name="q" value="{{$.SearchQuery}}">
+                                            <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold px-3.5 py-1.5 rounded-lg transition">
+                                                ➕ ساخت لینک
+                                            </button>
+                                        </form>
+                                    {{end}}
+                                </div>
+                            </td>
+                        </tr>
+                        {{else}}
+                        <tr>
+                            <td colspan="6" class="py-10 text-center text-slate-400 text-sm">
+                                کاربری یافت نشد.
+                            </td>
+                        </tr>
+                        {{end}}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function toggleSettings() {
+            document.getElementById('settingsPanel').classList.toggle('hidden');
+        }
+
+        function copyText(text, btn) {
+            const orig = btn.textContent;
+            const done = () => {
+                btn.textContent = '✅ کپی شد';
+                setTimeout(() => { btn.textContent = orig; }, 1500);
+            };
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text).then(done);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                done();
+            }
+        }
+    </script>
+</body>
+</html>
