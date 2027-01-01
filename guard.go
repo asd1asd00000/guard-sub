@@ -16,10 +16,12 @@ import (
 const guardUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
 type GuardUser struct {
+	GuardID      int64
 	Username     string
 	LimitUsage   int64
 	CurrentUsage int64
 	LimitExpire  int64
+	CreatedAt    time.Time
 	Enabled      bool
 	Status       string
 }
@@ -83,6 +85,38 @@ func (g *GuardClient) doGet(endpoint string) ([]byte, error) {
 	return body, nil
 }
 
+func parseFlexTime(v interface{}) time.Time {
+	switch t := v.(type) {
+	case float64:
+		if t <= 0 {
+			return time.Time{}
+		}
+		if t > 1e12 {
+			return time.UnixMilli(int64(t)).UTC()
+		}
+		return time.Unix(int64(t), 0).UTC()
+	case string:
+		s := strings.TrimSpace(t)
+		if s == "" {
+			return time.Time{}
+		}
+		layouts := []string{
+			time.RFC3339Nano,
+			time.RFC3339,
+			"2006-01-02T15:04:05.999999",
+			"2006-01-02T15:04:05",
+			"2006-01-02 15:04:05",
+			"2006-01-02",
+		}
+		for _, layout := range layouts {
+			if parsed, err := time.Parse(layout, s); err == nil {
+				return parsed.UTC()
+			}
+		}
+	}
+	return time.Time{}
+}
+
 func parseGuardSub(m map[string]interface{}) (GuardUser, bool) {
 	username, _ := m["username"].(string)
 	username = strings.TrimSpace(username)
@@ -90,12 +124,20 @@ func parseGuardSub(m map[string]interface{}) (GuardUser, bool) {
 		return GuardUser{}, false
 	}
 
-	var limitUsage, limitExpire int64
+	var guardID, limitUsage, limitExpire int64
+	if v, ok := m["id"].(float64); ok {
+		guardID = int64(v)
+	}
 	if v, ok := m["limit_usage"].(float64); ok {
 		limitUsage = int64(v)
 	}
 	if v, ok := m["limit_expire"].(float64); ok {
 		limitExpire = int64(v)
+	}
+
+	createdAt := parseFlexTime(m["created_at"])
+	if createdAt.IsZero() {
+		createdAt = parseFlexTime(m["created"])
 	}
 
 	var totalU, resetU, currentU int64
@@ -134,10 +176,12 @@ func parseGuardSub(m map[string]interface{}) (GuardUser, bool) {
 	}
 
 	return GuardUser{
+		GuardID:      guardID,
 		Username:     username,
 		LimitUsage:   limitUsage,
 		CurrentUsage: currentUsage,
 		LimitExpire:  limitExpire,
+		CreatedAt:    createdAt,
 		Enabled:      enabled,
 		Status:       lowStatus,
 	}, true
@@ -217,7 +261,6 @@ func (g *GuardClient) GetUser(username string) (GuardUser, bool, error) {
 		return u, true, nil
 	}
 
-	// اگر در کش نبود و بیشتر از ۵ ثانیه از آخرین سینک گذشته، یک بار اجباری رفرش کن
 	if age > 5*time.Second {
 		_, err = g.FetchSubscriptions(true)
 		g.mu.RLock()
@@ -256,7 +299,6 @@ func (g *GuardClient) FetchUserLinks(username string) ([]string, error) {
 		return out
 	}
 
-	// ساختار اصلی گارد: {"username":"test4","links":[{"link":"vmess://...","label":null,"link_name":""}]}
 	var wrapped struct {
 		Links []json.RawMessage `json:"links"`
 		Data  []json.RawMessage `json:"data"`
@@ -270,7 +312,6 @@ func (g *GuardClient) FetchUserLinks(username string) ([]string, error) {
 		}
 	}
 
-	// حالت جایگزین: آرایه مستقیم
 	var direct []json.RawMessage
 	if err := json.Unmarshal(body, &direct); err == nil {
 		return extractList(direct), nil
